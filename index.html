@@ -1,0 +1,1941 @@
+```html
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bobs Auto-Fahrt - Arcade Balance Racer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Fredoka', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+            background-color: #111827;
+        }
+        .font-arcade {
+            font-family: 'Orbitron', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Arcade Button Styling */
+        .arcade-btn {
+            background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+            border: 3px solid #fca5a5;
+            box-shadow: 0 6px 0 #7f1d1d, 0 10px 15px rgba(0,0,0,0.4);
+            transition: all 0.08s ease;
+        }
+        .arcade-btn:active, .arcade-btn.pressed {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #7f1d1d, 0 4px 6px rgba(0,0,0,0.4);
+        }
+        .control-btn {
+            background: rgba(31, 41, 55, 0.75);
+            backdrop-filter: blur(4px);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 4px 0 rgba(0,0,0,0.5);
+            transition: transform 0.05s;
+        }
+        .control-btn:active, .control-btn.active {
+            transform: scale(0.92) translateY(2px);
+            background: rgba(239, 68, 68, 0.8);
+            border-color: #fff;
+        }
+        @keyframes pulse-fast {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        .danger-pulse {
+            animation: pulse-fast 0.4s infinite;
+        }
+        @keyframes loader-bounce {
+            0%, 100% { transform: translateY(0px) rotate(-2deg); }
+            50% { transform: translateY(-8px) rotate(2deg); }
+        }
+        .loader-car-bounce {
+            animation: loader-bounce 0.75s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center relative text-white">
+
+    <!-- Haupt-Spielcontainer -->
+    <div id="game-wrapper" class="relative w-full h-full max-w-4xl max-h-[900px] sm:my-4 sm:rounded-2xl overflow-hidden shadow-2xl border-0 sm:border-4 border-gray-800 bg-sky-400">
+        
+        <!-- Ladebildschirm Overlay (falls Spiel / Assets / Level lädt) -->
+        <div id="loadingScreen" class="absolute inset-0 bg-gradient-to-b from-slate-950 via-gray-900 to-slate-950 flex flex-col items-center justify-center p-6 text-center z-50 transition-opacity duration-300">
+            <div class="loader-car-bounce text-5xl sm:text-6xl mb-3">🏎️🍔</div>
+            <div id="loadingTitle" class="font-arcade text-xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-500 tracking-wider mb-1">
+                LÄDT STRECKE...
+            </div>
+            <div id="loadingSubtitle" class="text-xs sm:text-sm text-gray-300 mb-5 max-w-xs">
+                Motor wird warmgelaufen und Balance kalibriert...
+            </div>
+
+            <div class="w-full max-w-xs h-3.5 bg-gray-800/95 rounded-full overflow-hidden border border-white/20 shadow-inner p-0.5">
+                <div id="loadingProgressBar" class="h-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 rounded-full transition-all duration-150" style="width: 15%;"></div>
+            </div>
+            <div id="loadingPercentText" class="font-arcade text-xs text-amber-300 font-bold mt-2">15%</div>
+        </div>
+
+        <!-- Spiel-Canvas -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD (Heads-Up Display) -->
+        <div id="hud" class="absolute top-0 left-0 w-full p-3 sm:p-4 flex flex-col gap-2 pointer-events-none z-10 hidden">
+            <!-- Obere Leiste: Level & Distanz, Gewicht, Rekord -->
+            <div class="flex justify-between items-start gap-2">
+                <!-- Level & Distanz-Ziel -->
+                <div class="bg-gray-900/85 backdrop-blur-md px-3 py-2 rounded-xl border border-white/20 shadow-lg min-w-[125px] sm:min-w-[155px]">
+                    <div class="flex items-center justify-between gap-2">
+                        <span id="hudLevelLabel" class="font-arcade text-xs sm:text-sm font-black text-amber-400 uppercase tracking-wider">LEVEL 1 / 40</span>
+                        <span id="hudZoneIcon" class="text-sm">🌴</span>
+                    </div>
+                    <div id="scoreDisplay" class="font-arcade text-lg sm:text-xl font-bold text-yellow-400">0</div>
+                    <div class="text-[11px] text-gray-300 font-semibold">
+                        <span id="goalTypeIcon" class="mr-0.5">🏁</span><span id="distDisplay" class="text-white">0</span> / <span id="targetDistDisplay" class="text-emerald-300">600</span> <span id="targetUnitDisplay" class="text-emerald-300">m</span>
+                    </div>
+                    <!-- Level-Fortschrittsbalken -->
+                    <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden mt-1 border border-white/15">
+                        <div id="levelProgressBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-100" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Bobs Gewicht / Umfang -->
+                <div class="bg-gray-900/80 backdrop-blur-md px-3 py-2 rounded-xl border border-white/20 shadow-lg text-center">
+                    <div id="hudWeightLabel" class="text-xs text-gray-300 uppercase tracking-wider">Bobs Gewicht</div>
+                    <div class="font-arcade text-lg sm:text-xl font-bold text-pink-400"><span id="weightDisplay">185</span> kg</div>
+                    <div id="fatLevelBadge" class="text-[10px] bg-pink-600/80 px-2 py-0.5 rounded-full inline-block mt-0.5">Ultra-Schwergewicht</div>
+                </div>
+
+                <!-- Highscore & Sound -->
+                <div class="flex flex-col items-end gap-1 pointer-events-auto">
+                    <div class="bg-gray-900/80 backdrop-blur-md px-3 py-2 rounded-xl border border-white/20 shadow-lg text-right">
+                        <div id="hudRecordLabel" class="text-xs text-gray-300 uppercase tracking-wider">Rekord</div>
+                        <div id="highScoreDisplay" class="font-arcade text-lg sm:text-xl font-bold text-emerald-400">0</div>
+                    </div>
+                    <button id="muteBtn" class="bg-gray-900/80 hover:bg-gray-800 text-white p-2 rounded-lg border border-white/20 text-xs flex items-center gap-1 shadow">
+                        <span id="muteIcon">🔊</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Balance-Anzeige (Zentral) -->
+            <div class="w-full max-w-md mx-auto mt-1">
+                <div class="flex justify-between text-xs font-bold drop-shadow px-1 mb-1">
+                    <span id="tiltLeftLabel" class="text-red-300">◀ LINKS KIPPEN</span>
+                    <span id="balanceWarning" class="text-yellow-300 uppercase tracking-wider">Balance halten!</span>
+                    <span id="tiltRightLabel" class="text-red-300">RECHTS KIPPEN ▶</span>
+                </div>
+                <div class="relative w-full h-5 bg-gray-900/90 rounded-full border-2 border-white/40 overflow-hidden shadow-inner p-0.5">
+                    <!-- Gefahrenzonen links und rechts -->
+                    <div class="absolute top-0 left-0 w-[16%] h-full bg-red-600/65"></div>
+                    <div class="absolute top-0 right-0 w-[16%] h-full bg-red-600/65"></div>
+                    <!-- Dynamische grüne Sweet-Spot-Zone -->
+                    <div id="balanceSweetZone" class="absolute top-0 h-full bg-emerald-400/55 border-x-2 border-emerald-200 transition-all duration-75" style="left: 36%; width: 28%;"></div>
+                    <!-- Mittelstrich -->
+                    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-full bg-white/40"></div>
+                    <!-- Balance-Zeiger (Bob Icon) -->
+                    <div id="balancePointer" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 bg-yellow-400 border-2 border-gray-900 rounded-full shadow-md flex items-center justify-center text-[11px] font-bold text-gray-900 transition-transform duration-75" style="left: 50%;">
+                        🍔
+                    </div>
+                </div>
+                <div id="balanceControlHint" class="text-[10px] sm:text-xs text-center text-emerald-200/90 font-semibold mt-0.5">
+                    Halte 🍔 in der grünen Zone! (Q / E oder ⚖️-Buttons)
+                </div>
+            </div>
+
+            <!-- Furz-Boost Countdown Banner im HUD -->
+            <div id="fartBoostBanner" class="hidden w-full max-w-xs mx-auto mt-1 bg-gradient-to-r from-lime-600/95 via-amber-700/95 to-lime-600/95 border-2 border-lime-300 rounded-xl px-3 py-1.5 shadow-lg text-center danger-pulse">
+                <div class="flex items-center justify-between text-xs sm:text-sm font-arcade font-black text-lime-200 tracking-wider">
+                    <span id="fartBoostLabel">💨 FURZ-BOOST!</span>
+                    <span id="fartBoostTimerText" class="text-yellow-300">3.0s</span>
+                </div>
+                <div class="w-full h-2 bg-gray-950/70 rounded-full overflow-hidden mt-1 border border-lime-300/40">
+                    <div id="fartBoostBar" class="h-full bg-gradient-to-r from-yellow-300 to-lime-400 transition-all duration-75" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- Live Spielbares Tutorial-Banner (nur in Level 1 aktiv) -->
+            <div id="liveTutorialBanner" class="hidden w-full max-w-lg mx-auto mt-1 bg-gray-950/92 backdrop-blur-md border-2 border-yellow-400 rounded-2xl px-3.5 py-2 shadow-2xl pointer-events-auto">
+                <div class="flex items-center justify-between gap-2 mb-0.5">
+                    <span id="liveTutStepBadge" class="font-arcade text-[10px] sm:text-xs font-black text-yellow-400 uppercase tracking-wider">
+                        📖 TUTORIAL • AUFGABE 1 / 6
+                    </span>
+                    <button id="skipLiveTutBtn" type="button" class="px-2 py-0.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-white/20 text-[10px] sm:text-xs text-yellow-200 hover:text-white font-bold cursor-pointer">
+                        Überspringen ⏭
+                    </button>
+                </div>
+                <div class="flex items-center gap-2.5 text-left">
+                    <span id="liveTutIcon" class="text-2xl sm:text-3xl shrink-0">◀▶</span>
+                    <div class="flex-1 min-w-0">
+                        <div id="liveTutTitle" class="font-bold text-xs sm:text-sm text-white leading-tight">Schritt 1: Ganz ruhig links & rechts lenken!</div>
+                        <div id="liveTutDesc" class="text-[11px] sm:text-xs text-gray-200 leading-snug">Drücke ◀ und ▶ (oder A / D) und halte Bob sicher auf dem Dach.</div>
+                    </div>
+                </div>
+                <!-- Interaktiver Gegenlenk-Hinweis für das Balance-Training -->
+                <div id="liveTutCounterSteer" class="hidden mt-1.5 py-1 px-2.5 rounded-xl bg-amber-500/25 border border-amber-300 text-center font-arcade text-xs sm:text-sm font-black text-yellow-200 tracking-wide">
+                    ⚖️ HALTE DIE BALANCE IN DER GRÜNEN ZONE!
+                </div>
+                <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden mt-1.5 border border-yellow-400/30">
+                    <div id="liveTutProgressBar" class="h-full bg-gradient-to-r from-yellow-400 to-emerald-400 transition-all duration-100" style="width: 0%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Startbildschirm Overlay -->
+        <div id="startScreen" class="absolute inset-0 bg-gradient-to-b from-sky-900/80 via-gray-900/85 to-gray-950/95 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6 text-center z-20 overflow-y-auto">
+            <!-- Eigenes aufklappbares Sprachmenü oben rechts -->
+            <div id="langMenuContainer" class="absolute top-3 right-3 sm:top-4 sm:right-4 z-30 text-left">
+                <button
+                    id="langMenuToggle"
+                    type="button"
+                    aria-haspopup="true"
+                    aria-expanded="false"
+                    class="flex items-center gap-2 bg-gray-900/95 hover:bg-gray-800 text-white px-3.5 py-2 rounded-xl border-2 border-white/25 hover:border-yellow-400/70 shadow-xl transition-all cursor-pointer font-bold text-xs sm:text-sm"
+                >
+                    <span id="currentLangFlag" class="text-base sm:text-lg leading-none">🇩🇪</span>
+                    <span id="currentLangName">Deutsch</span>
+                    <span id="langMenuArrow" class="text-[10px] text-gray-300 transition-transform duration-150">▼</span>
+                </button>
+
+                <div
+                    id="langDropdown"
+                    class="hidden absolute right-0 mt-2 w-44 bg-gray-900/95 backdrop-blur-md rounded-2xl border-2 border-white/20 shadow-2xl p-1.5 flex flex-col gap-1 z-40"
+                >
+                    <button type="button" data-lang="de" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer bg-red-600 text-white shadow">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇩🇪</span><span>Deutsch</span></span>
+                        <span class="lang-check text-xs">✓</span>
+                    </button>
+                    <button type="button" data-lang="en" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer text-gray-200 hover:bg-white/10">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇬🇧</span><span>English</span></span>
+                        <span class="lang-check text-xs hidden">✓</span>
+                    </button>
+                    <button type="button" data-lang="es" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer text-gray-200 hover:bg-white/10">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇪🇸</span><span>Español</span></span>
+                        <span class="lang-check text-xs hidden">✓</span>
+                    </button>
+                    <button type="button" data-lang="fr" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer text-gray-200 hover:bg-white/10">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇫🇷</span><span>Français</span></span>
+                        <span class="lang-check text-xs hidden">✓</span>
+                    </button>
+                    <button type="button" data-lang="it" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer text-gray-200 hover:bg-white/10">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇮🇹</span><span>Italiano</span></span>
+                        <span class="lang-check text-xs hidden">✓</span>
+                    </button>
+                    <button type="button" data-lang="ru" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer text-gray-200 hover:bg-white/10">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇷🇺</span><span>Русский</span></span>
+                        <span class="lang-check text-xs hidden">✓</span>
+                    </button>
+                    <button type="button" data-lang="ja" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer text-gray-200 hover:bg-white/10">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇯🇵</span><span>日本語</span></span>
+                        <span class="lang-check text-xs hidden">✓</span>
+                    </button>
+                    <button type="button" data-lang="zh" class="lang-btn w-full px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between transition-all cursor-pointer text-gray-200 hover:bg-white/10">
+                        <span class="flex items-center gap-2.5"><span class="text-base">🇨🇳</span><span>中文</span></span>
+                        <span class="lang-check text-xs hidden">✓</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tutorial-Button oben links im Startmenü (startet direkt das spielbare Tutorial-Level 1) -->
+            <div class="absolute top-3 left-3 sm:top-4 sm:left-4 z-30 flex flex-col items-start gap-1.5 max-w-[210px] sm:max-w-[250px]">
+                <button
+                    id="openTutorialBtn"
+                    type="button"
+                    class="flex items-center gap-1.5 bg-amber-500/95 hover:bg-amber-400 text-gray-950 px-3.5 py-2 rounded-xl border-2 border-yellow-200 shadow-xl transition-all cursor-pointer font-extrabold text-xs sm:text-sm"
+                >
+                    <span>📖</span>
+                    <span id="openTutorialBtnText">Tutorial (Level 1)</span>
+                </button>
+
+                <!-- Entwickler-/Code-Eingabe oben links -->
+                <div class="flex items-center gap-1 bg-gray-950/90 backdrop-blur-md px-2 py-1 rounded-xl border border-white/20 shadow-lg">
+                    <span class="text-xs" title="Code">🔑</span>
+                    <input
+                        id="devCodeInput"
+                        type="text"
+                        maxlength="20"
+                        placeholder="Code..."
+                        autocomplete="off"
+                        autocorrect="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                        class="w-20 sm:w-24 bg-transparent text-white placeholder-gray-400 text-xs font-mono font-bold focus:outline-none px-1"
+                    />
+                    <button
+                        id="applyDevCodeBtn"
+                        type="button"
+                        class="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer transition"
+                    >
+                        OK
+                    </button>
+                </div>
+                <div id="devCodeStatus" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-lg bg-gray-950/90 border border-white/15"></div>
+            </div>
+
+            <div id="startBadge" class="mb-2 inline-block bg-red-600 text-white text-xs sm:text-sm font-bold px-3 py-1 rounded-full uppercase tracking-widest shadow-md border border-red-400">
+                40-Level Physik-Racer
+            </div>
+            <h1 id="startTitle" class="font-arcade text-2xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-yellow-400 to-red-500 drop-shadow-lg mb-2">
+                BOBS<br>AUTO-FAHRT
+            </h1>
+            <p id="startDesc" class="text-gray-200 text-xs sm:text-base max-w-md mb-3 leading-relaxed">
+                Rase mit dem roten Auto durch 40 Levels! Der extrem dicke <strong class="text-yellow-300">Bob</strong> sitzt auf dem Dach. Erreiche die Ziel-Distanz jedes Levels, ohne dass <span class="text-yellow-300 font-semibold">Bob</span> vom Dach rutscht!
+            </p>
+
+            <!-- Namens-Eingabe & Level-Auswahl -->
+            <div class="w-full max-w-md grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <div>
+                    <label id="playerNameLabel" for="playerNameInput" class="block text-xs uppercase tracking-wider text-yellow-300 font-bold mb-1">
+                        ✏️ Dein Name:
+                    </label>
+                    <input
+                        id="playerNameInput"
+                        type="text"
+                        maxlength="16"
+                        placeholder="Bob"
+                        value="Bob"
+                        class="w-full px-3 py-2 rounded-xl bg-gray-900/90 border-2 border-yellow-400/70 focus:border-yellow-300 focus:outline-none text-center font-arcade text-sm sm:text-base font-bold text-white placeholder-gray-500 shadow-lg"
+                    />
+                </div>
+                <div>
+                    <div id="levelSelectHeader" class="block text-xs uppercase tracking-wider text-emerald-300 font-bold mb-1">
+                        🏁 Level wählen (1–40):
+                    </div>
+                    <div class="flex items-center justify-between bg-gray-900/90 border-2 border-emerald-400/70 rounded-xl px-2 py-1 shadow-lg">
+                        <button id="prevLevelBtn" type="button" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-white font-bold text-sm cursor-pointer">◀</button>
+                        <div class="text-center leading-tight">
+                            <div id="selectedLevelText" class="font-arcade text-sm sm:text-base font-black text-emerald-300">LEVEL 1</div>
+                            <div id="selectedLevelInfo" class="text-[10px] text-gray-300">🌴 600m • 185kg</div>
+                        </div>
+                        <button id="nextLevelBtn" type="button" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-white font-bold text-sm cursor-pointer">▶</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aufklappbares 40-Level Raster -->
+            <div class="w-full max-w-xl mb-3">
+                <button id="toggleLevelGridBtn" type="button" class="text-xs font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer mb-1.5">
+                    🗺️ Alle 40 Levels anzeigen / auswählen
+                </button>
+                <div id="levelGrid" class="hidden grid-cols-8 sm:grid-cols-10 gap-1.5 bg-gray-950/90 p-2.5 rounded-2xl border border-white/15 max-h-36 overflow-y-auto shadow-inner"></div>
+            </div>
+
+            <!-- Schwierigkeitsgrad-Auswahl im Menü (Leicht / Normal / Schwer) -->
+            <div class="w-full max-w-md mb-3">
+                <div id="difficultyLabel" class="block text-xs uppercase tracking-wider text-amber-300 font-bold mb-1">
+                    ⚙️ Schwierigkeit:
+                </div>
+                <div id="difficultySelector" class="grid grid-cols-3 gap-2 bg-gray-900/90 border-2 border-amber-400/50 rounded-xl p-1.5 shadow-lg">
+                    <button type="button" data-diff="easy" class="diff-btn py-1.5 px-2 rounded-lg font-arcade text-xs font-bold transition-all cursor-pointer text-gray-300 hover:bg-white/10">
+                        🟢 LEICHT
+                    </button>
+                    <button type="button" data-diff="normal" class="diff-btn py-1.5 px-2 rounded-lg font-arcade text-xs font-bold transition-all cursor-pointer bg-amber-500 text-gray-950 shadow">
+                        🟡 NORMAL
+                    </button>
+                    <button type="button" data-diff="hard" class="diff-btn py-1.5 px-2 rounded-lg font-arcade text-xs font-bold transition-all cursor-pointer text-gray-300 hover:bg-white/10">
+                        🔴 SCHWER
+                    </button>
+                </div>
+            </div>
+
+            <!-- Guthaben-Anzeige & Shop-Button im Menü -->
+            <div class="w-full max-w-md flex items-center justify-between gap-2 bg-gray-900/90 border-2 border-yellow-400/50 rounded-xl px-3 py-2 mb-4 shadow-lg">
+                <div class="text-left">
+                    <div id="walletLabel" class="text-[10px] uppercase tracking-wider text-gray-400 font-bold">💰 Shop-Guthaben</div>
+                    <div class="font-arcade text-base sm:text-lg font-black text-yellow-400"><span id="walletDisplay">0</span> <span class="ptsUnit">Pkt</span></div>
+                    <div id="localSaveStatus" class="text-[10px] text-emerald-300/90 font-semibold mt-0.5">💾 Local Save aktiv</div>
+                </div>
+                <button id="openShopBtn" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-gray-950 font-arcade text-xs sm:text-sm font-black border border-yellow-200 shadow cursor-pointer transition">
+                    🛒 SHOP
+                </button>
+            </div>
+
+            <!-- Steuerungs-Übersicht -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full max-w-xl mb-4 text-left text-xs sm:text-sm">
+                <div class="bg-white/10 p-2.5 rounded-xl border border-white/15">
+                    <div id="cardCtrlTitle" class="font-bold text-yellow-400 mb-0.5">🎮 Steuerung</div>
+                    <div id="cardCtrlDesc" class="text-gray-300">Auto-Tempo! Lenken: A/D oder ◀/▶. Balance: Q/E oder ⚖️-Buttons.</div>
+                </div>
+                <div class="bg-white/10 p-2.5 rounded-xl border border-white/15">
+                    <div id="cardSnackTitle" class="font-bold text-pink-400 mb-0.5">🍔 Snacks & Masse</div>
+                    <div id="cardSnackDesc" class="text-gray-300">Burger & Pizza bringen Punkte, machen <span class="text-yellow-300 font-semibold">Bob</span> aber dicker!</div>
+                </div>
+                <div class="bg-white/10 p-2.5 rounded-xl border border-lime-400/30">
+                    <div id="cardBeanTitle" class="font-bold text-lime-400 mb-0.5">🥫 Bohnen-Turbo</div>
+                    <div id="cardBeanDesc" class="text-gray-300">Bohnen zünden 3s Furz-Boost mit Mega-Speed & Druckabbau!</div>
+                </div>
+            </div>
+
+            <button id="startBtn" class="arcade-btn px-8 py-3.5 rounded-2xl font-arcade text-lg sm:text-2xl font-bold text-white tracking-wider cursor-pointer">
+                LEVEL 1 STARTEN! 🏎️
+            </button>
+            <button id="freeModeBtn" type="button" class="mt-2.5 px-6 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 border-2 border-cyan-200 font-arcade text-sm sm:text-base font-black text-white tracking-wider shadow-lg cursor-pointer transition">
+                ♾️ FREE MODE (ENDLOS)
+            </button>
+        </div>
+
+        <!-- Shop-Modal für Autos & Skins -->
+        <div id="shopModal" class="hidden absolute inset-0 bg-gray-950/92 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 text-center z-30">
+            <div class="w-full max-w-2xl bg-gray-900/95 border-2 border-amber-400/50 rounded-2xl p-4 sm:p-5 shadow-2xl max-h-[88vh] flex flex-col">
+                <div class="flex items-center justify-between gap-2 border-b border-gray-800 pb-3 mb-3">
+                    <div class="text-left">
+                        <h2 id="shopTitle" class="font-arcade text-lg sm:text-2xl font-black text-yellow-400">🛒 AUTOS & SKINS SHOP</h2>
+                        <p id="shopSubtitle" class="text-xs text-gray-300">Schalte neue Sportwagen und Outfits für deinen Fahrer frei!</p>
+                    </div>
+                    <div class="bg-gray-950 px-3 py-1.5 rounded-xl border border-yellow-400/40 text-right">
+                        <div id="shopWalletLabel" class="text-[10px] text-gray-400 uppercase font-bold">Guthaben</div>
+                        <div class="font-arcade text-sm sm:text-base font-black text-yellow-400"><span id="shopWalletDisplay">0</span> <span class="ptsUnit">Pkt</span></div>
+                    </div>
+                </div>
+
+                <!-- Tabs: Autos / Skins -->
+                <div class="grid grid-cols-2 gap-2 mb-3">
+                    <button id="shopTabCars" type="button" class="py-2 px-3 rounded-xl font-arcade text-xs sm:text-sm font-bold bg-red-600 text-white shadow cursor-pointer transition">
+                        🏎️ AUTOS
+                    </button>
+                    <button id="shopTabSkins" type="button" class="py-2 px-3 rounded-xl font-arcade text-xs sm:text-sm font-bold bg-gray-800 hover:bg-gray-700 text-gray-200 cursor-pointer transition">
+                        🍔 BOB-SKINS
+                    </button>
+                </div>
+
+                <!-- Shop-Artikel Liste -->
+                <div id="shopItemsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto pr-1 flex-1 text-left"></div>
+
+                <div id="shopFeedback" class="hidden mt-2 text-xs font-bold text-emerald-300"></div>
+
+                <button id="closeShopBtn" type="button" class="mt-4 w-full py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 border border-white/20 font-arcade text-xs sm:text-sm font-bold text-white cursor-pointer transition">
+                    SCHLIESSEN ✖
+                </button>
+            </div>
+        </div>
+
+        <!-- Level Geschafft Overlay -->
+        <div id="levelCompleteScreen" class="absolute inset-0 bg-emerald-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20 hidden">
+            <div id="levelCompleteEmoji" class="text-5xl sm:text-6xl mb-2">🏁🏆</div>
+            <h2 id="levelCompleteTitle" class="font-arcade text-2xl sm:text-4xl font-black text-emerald-400 mb-1">LEVEL 1 GESCHAFFT!</h2>
+            <p id="levelCompleteSub" class="text-gray-200 text-sm sm:text-base mb-5">Fantastische Balance auf dem Ferrari-Dach!</p>
+
+            <div class="bg-gray-900/90 border-2 border-emerald-500/40 rounded-2xl p-4 w-full max-w-sm mb-6 shadow-xl">
+                <div class="flex justify-between items-center py-1.5 border-b border-gray-800">
+                    <span id="lcScoreLabel" class="text-gray-400">Level-Punkte:</span>
+                    <span id="lcScore" class="font-arcade text-xl font-bold text-yellow-400">0</span>
+                </div>
+                <div class="flex justify-between items-center py-1.5 border-b border-gray-800">
+                    <span id="lcWeightLabel" class="text-gray-400">Endgewicht:</span>
+                    <span id="lcWeight" class="font-bold text-pink-400">185 kg</span>
+                </div>
+                <div class="flex justify-between items-center pt-1.5">
+                    <span id="lcNextLabel" class="text-gray-400">Nächstes Ziel:</span>
+                    <span id="lcNextTarget" class="font-arcade text-sm font-bold text-emerald-300">Level 2 • 290 m</span>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-3">
+                <button id="lcMenuBtn" type="button" class="px-5 py-3.5 rounded-2xl bg-gray-800 hover:bg-gray-700 border-2 border-white/20 font-arcade text-sm sm:text-base font-bold text-white cursor-pointer">
+                    MENÜ 🗺️
+                </button>
+                <button id="nextLevelStartBtn" type="button" class="arcade-btn px-7 py-3.5 rounded-2xl font-arcade text-base sm:text-xl font-bold text-white tracking-wider cursor-pointer">
+                    NÄCHSTES LEVEL ▶
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="gameOverScreen" class="absolute inset-0 bg-gray-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20 hidden">
+            <div class="text-5xl sm:text-6xl mb-2">💥🍔</div>
+            <h2 id="gameOverTitle" class="font-arcade text-3xl sm:text-4xl font-black text-red-500 mb-1">BOB IST GEFALLEN!</h2>
+            <p id="gameOverReason" class="text-gray-300 text-sm sm:text-base mb-6">Zu scharf in die Kurve gelenkt!</p>
+
+            <div class="bg-gray-900 border-2 border-gray-700 rounded-2xl p-5 w-full max-w-sm mb-6 shadow-xl">
+                <div class="flex justify-between items-center py-2 border-b border-gray-800">
+                    <span id="finalScoreLabel" class="text-gray-400">Endpunktzahl:</span>
+                    <span id="finalScore" class="font-arcade text-2xl font-bold text-yellow-400">0</span>
+                </div>
+                <div class="flex justify-between items-center py-2 border-b border-gray-800">
+                    <span id="finalDistLabel" class="text-gray-400">Distanz:</span>
+                    <span id="finalDist" class="font-bold text-white">0 m</span>
+                </div>
+                <div class="flex justify-between items-center py-2 border-b border-gray-800">
+                    <span id="finalWeightLabel" class="text-gray-400">Bobs Endgewicht:</span>
+                    <span id="finalWeight" class="font-bold text-pink-400">185 kg</span>
+                </div>
+                <div class="flex justify-between items-center pt-2">
+                    <span id="finalHighScoreLabel" class="text-gray-400">Bester Rekord:</span>
+                    <span id="finalHighScore" class="font-arcade text-lg font-bold text-emerald-400">0</span>
+                </div>
+                <div id="newRecordBadge" class="hidden mt-3 bg-emerald-500/20 border border-emerald-400 text-emerald-300 text-xs font-bold py-1 px-3 rounded-full">
+                    🏆 NEUER HIGHSCORE!
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-3">
+                <button id="goMenuBtn" type="button" class="px-5 py-3.5 rounded-2xl bg-gray-800 hover:bg-gray-700 border-2 border-white/20 font-arcade text-sm sm:text-base font-bold text-white cursor-pointer">
+                    LEVEL-MENÜ 🗺️
+                </button>
+                <button id="restartBtn" class="arcade-btn px-7 py-3.5 rounded-2xl font-arcade text-base sm:text-xl font-bold text-white tracking-wider cursor-pointer">
+                    NOCHMAL FAHREN 🔄
+                </button>
+            </div>
+        </div>
+
+        <!-- Touch / On-Screen Steuerung für Mobilgeräte & Maus -->
+        <div id="touchControls" class="absolute bottom-4 left-0 w-full px-3 sm:px-4 flex justify-between items-end z-15 pointer-events-none hidden">
+            <!-- Links / Rechts Lenkung -->
+            <div class="flex gap-2 sm:gap-3 pointer-events-auto">
+                <button id="btnLeft" class="control-btn w-14 h-14 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-white">
+                    <span class="text-2xl leading-none">◀</span>
+                    <span class="text-[9px] font-bold uppercase text-gray-300 mt-0.5">A / ◀</span>
+                </button>
+                <button id="btnRight" class="control-btn w-14 h-14 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-white">
+                    <span class="text-2xl leading-none">▶</span>
+                    <span class="text-[9px] font-bold uppercase text-gray-300 mt-0.5">D / ▶</span>
+                </button>
+            </div>
+
+            <!-- Links / Rechts Balance (Q / E) -->
+            <div class="flex gap-2 sm:gap-3 pointer-events-auto">
+                <button id="btnBalLeft" type="button" class="control-btn w-14 h-14 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-white">
+                    <span class="text-lg leading-none">◀⚖️</span>
+                    <span class="text-[9px] font-bold uppercase text-emerald-300 mt-0.5">Q</span>
+                </button>
+                <button id="btnBalRight" type="button" class="control-btn w-14 h-14 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center text-white">
+                    <span class="text-lg leading-none">⚖️▶</span>
+                    <span class="text-[9px] font-bold uppercase text-emerald-300 mt-0.5">E</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- SOUND-EFFEKTE (NEU AUFGEBAUTER WEB-AUDIO-SYNTHESIZER) ---
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.masterGain = null;
+                this.muted = false;
+                this.engineOsc = null;
+                this.engineSubOsc = null;
+                this.engineGain = null;
+                this.musicTimer = null;
+                this.musicStep = 0;
+                this.musicPlaying = false;
+                this.musicBoostMode = false;
+                this.musicLevel = 1;
+                this.musicFreeMode = false;
+            }
+
+            // Erstellt den AudioContext und einen zentralen MasterGain-Knoten neu
+            init() {
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return null;
+
+                    if (!this.ctx || this.ctx.state === 'closed') {
+                        this.ctx = new AudioCtx();
+                        this.masterGain = this.ctx.createGain();
+                        this.masterGain.gain.value = this.muted ? 0 : 0.85;
+                        this.masterGain.connect(this.ctx.destination);
+                    }
+
+                    if (!this.masterGain && this.ctx) {
+                        this.masterGain = this.ctx.createGain();
+                        this.masterGain.gain.value = this.muted ? 0 : 0.85;
+                        this.masterGain.connect(this.ctx.destination);
+                    }
+
+                    if (this.ctx.state === 'suspended') {
+                        const res = this.ctx.resume();
+                        if (res && typeof res.catch === 'function') {
+                            res.catch(() => {});
+                        }
+                    }
+                } catch (e) {}
+                return this.ctx;
+            }
+
+            ensureReady() {
+                if (this.muted) return null;
+                const ctx = this.init();
+                if (!ctx || !this.masterGain) return null;
+                try {
+                    this.masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
+                    if (ctx.state === 'suspended') {
+                        const res = ctx.resume();
+                        if (res && typeof res.catch === 'function') {
+                            res.catch(() => {});
+                        }
+                    }
+                } catch (e) {}
+                return ctx;
+            }
+
+            setMuted(muteState) {
+                this.muted = Boolean(muteState);
+                if (this.ctx && this.masterGain) {
+                    try {
+                        this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.85, this.ctx.currentTime);
+                    } catch (e) {}
+                }
+                if (this.muted) {
+                    this.stopEngine();
+                    this.stopMusic();
+                }
+            }
+
+            // Erzeugt für jedes Level (1–40 sowie Free Mode) ein eigenes Musik-Pattern
+            getLevelMusicPattern(level = 1, freeMode = false) {
+                if (freeMode) {
+                    return {
+                        scale: [146.83, 174.61, 196.00, 220.00, 261.63, 293.66, 349.23, 392.00],
+                        bassPattern: [0, 0, 2, 2, 4, 4, 3, 2, 5, 5, 4, 3, 2, 1, 0, 2],
+                        leadPattern: [7, 5, 4, 5, 7, -1, 6, 4, 5, 4, 2, 4, 5, 3, 2, 0],
+                        bassType: 'triangle',
+                        leadType: 'triangle',
+                        stepMs: 170
+                    };
+                }
+
+                const lvl = Math.max(1, Math.min(40, parseInt(level, 10) || 1));
+                const scales = [
+                    [130.81, 146.83, 164.81, 196.00, 220.00, 261.63, 293.66, 329.63],
+                    [146.83, 164.81, 174.61, 220.00, 246.94, 293.66, 329.63, 349.23],
+                    [164.81, 185.00, 196.00, 246.94, 277.18, 329.63, 369.99, 392.00],
+                    [174.61, 196.00, 220.00, 261.63, 293.66, 349.23, 392.00, 440.00],
+                    [196.00, 220.00, 246.94, 293.66, 329.63, 392.00, 440.00, 493.88],
+                    [110.00, 123.47, 130.81, 164.81, 196.00, 220.00, 246.94, 261.63]
+                ];
+
+                const bassWaves = ['triangle', 'sine', 'triangle'];
+                const leadWaves = ['triangle', 'sine', 'square'];
+
+                const scale = scales[(lvl - 1) % scales.length];
+                const bassType = bassWaves[(lvl - 1) % bassWaves.length];
+                const leadType = leadWaves[Math.floor((lvl - 1) / 2) % leadWaves.length];
+
+                const shift = (lvl - 1) % 7;
+                const alt = lvl % 2 === 0;
+                const bassPattern = [
+                    0, shift % 5, 2, (shift + 2) % 6,
+                    4, (shift + 1) % 5, 3, (shift + 3) % 6,
+                    5, (shift + 2) % 5, 4, (shift + 4) % 6,
+                    2, (shift + 1) % 6, 1, alt ? 3 : 0
+                ];
+
+                const leadPattern = [
+                    (7 + shift) % 8, -1, (5 + shift) % 8, (6 + shift) % 8,
+                    (4 + shift) % 8, (5 + shift) % 8, -1, (3 + shift) % 8,
+                    (7 - shift + 8) % 8, (6 - shift + 8) % 8, (4 + shift) % 8, -1,
+                    (5 + shift) % 8, (2 + shift) % 8, (3 + shift) % 8, (0 + shift) % 8
+                ];
+
+                const baseStepMs = lvl === 1 ? 230 : Math.max(150, 215 - (lvl - 1) * 1.5);
+
+                return {
+                    scale,
+                    bassPattern,
+                    leadPattern,
+                    bassType,
+                    leadType,
+                    stepMs: Math.round(baseStepMs)
+                };
+            }
+
+            startMusic(boostMode = false, level = this.musicLevel, freeMode = this.musicFreeMode) {
+                if (this.muted) return;
+                this.init();
+                this.musicBoostMode = Boolean(boostMode);
+                this.musicLevel = Math.max(1, Math.min(40, parseInt(level, 10) || 1));
+                this.musicFreeMode = Boolean(freeMode);
+
+                if (this.musicPlaying && this.musicTimer) {
+                    return;
+                }
+
+                this.stopMusic();
+                this.musicPlaying = true;
+                this.musicStep = 0;
+
+                const pattern = this.getLevelMusicPattern(this.musicLevel, this.musicFreeMode);
+                const len = pattern.bassPattern.length;
+
+                const scheduleStep = () => {
+                    if (!this.musicPlaying || this.muted) return;
+                    const ctx = this.ensureReady();
+                    if (!ctx || !this.masterGain) return;
+
+                    const now = ctx.currentTime;
+                    const idx = this.musicStep % len;
+                    const bassIdx = pattern.bassPattern[idx];
+                    const leadIdx = pattern.leadPattern[idx];
+
+                    const bassFreq = bassIdx >= 0 ? pattern.scale[bassIdx % pattern.scale.length] : 0;
+                    const leadFreq = leadIdx >= 0 ? pattern.scale[leadIdx % pattern.scale.length] * 2 : 0;
+
+                    if (bassFreq > 0) {
+                        const bOsc = ctx.createOscillator();
+                        const bGain = ctx.createGain();
+                        bOsc.type = pattern.bassType;
+                        bOsc.frequency.setValueAtTime(this.musicBoostMode ? bassFreq * 1.122 : bassFreq, now);
+
+                        bGain.gain.setValueAtTime(0.001, now);
+                        bGain.gain.linearRampToValueAtTime(0.14, now + 0.02);
+                        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+                        bOsc.connect(bGain);
+                        bGain.connect(this.masterGain);
+
+                        bOsc.start(now);
+                        bOsc.stop(now + 0.2);
+                    }
+
+                    if (leadFreq > 0) {
+                        const lOsc = ctx.createOscillator();
+                        const lGain = ctx.createGain();
+                        lOsc.type = pattern.leadType;
+                        lOsc.frequency.setValueAtTime(this.musicBoostMode ? leadFreq * 1.122 : leadFreq, now);
+
+                        lGain.gain.setValueAtTime(0.001, now);
+                        lGain.gain.linearRampToValueAtTime(0.09, now + 0.015);
+                        lGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                        lOsc.connect(lGain);
+                        lGain.connect(this.masterGain);
+
+                        lOsc.start(now);
+                        lOsc.stop(now + 0.17);
+                    }
+
+                    this.musicStep += 1;
+                    const intervalMs = this.musicBoostMode ? Math.max(120, Math.round(pattern.stepMs * 0.72)) : pattern.stepMs;
+                    this.musicTimer = setTimeout(scheduleStep, intervalMs);
+                };
+
+                scheduleStep();
+            }
+
+            setMusicBoost(enabled) {
+                const nextBoost = Boolean(enabled);
+                if (this.musicBoostMode === nextBoost) return;
+                this.musicBoostMode = nextBoost;
+                if (this.musicPlaying && !this.muted) {
+                    this.stopMusic();
+                    this.startMusic(this.musicBoostMode, this.musicLevel, this.musicFreeMode);
+                }
+            }
+
+            stopMusic() {
+                this.musicPlaying = false;
+                if (this.musicTimer) {
+                    clearTimeout(this.musicTimer);
+                    this.musicTimer = null;
+                }
+            }
+
+            startEngine() {
+                if (this.muted) return;
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                this.stopEngine();
+
+                try {
+                    const now = ctx.currentTime;
+                    this.engineOsc = ctx.createOscillator();
+                    this.engineSubOsc = ctx.createOscillator();
+                    this.engineGain = ctx.createGain();
+
+                    this.engineOsc.type = 'triangle';
+                    this.engineOsc.frequency.setValueAtTime(75, now);
+
+                    this.engineSubOsc.type = 'sine';
+                    this.engineSubOsc.frequency.setValueAtTime(37.5, now);
+
+                    this.engineGain.gain.setValueAtTime(0.08, now);
+
+                    this.engineOsc.connect(this.engineGain);
+                    this.engineSubOsc.connect(this.engineGain);
+                    this.engineGain.connect(this.masterGain);
+
+                    this.engineOsc.start(now);
+                    this.engineSubOsc.start(now);
+                } catch (e) {}
+            }
+
+            updateEngine(speedRatio) {
+                if (!this.engineOsc || this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const clamped = Math.max(0, Math.min(2, speedRatio));
+                    const freq = 68 + clamped * 110;
+                    this.engineOsc.frequency.setValueAtTime(freq, now);
+                    if (this.engineSubOsc) {
+                        this.engineSubOsc.frequency.setValueAtTime(freq * 0.5, now);
+                    }
+                } catch (e) {}
+            }
+
+            stopEngine() {
+                [this.engineOsc, this.engineSubOsc].forEach((osc) => {
+                    if (osc) {
+                        try { osc.stop(); } catch (e) {}
+                        try { osc.disconnect(); } catch (e) {}
+                    }
+                });
+                this.engineOsc = null;
+                this.engineSubOsc = null;
+                if (this.engineGain) {
+                    try { this.engineGain.disconnect(); } catch (e) {}
+                    this.engineGain = null;
+                }
+            }
+
+            // Neuer Snack-/Essen-Klang: fröhlicher Doppel-Plopp
+            playSnack() {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    [523.25, 783.99].forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        const t0 = now + idx * 0.06;
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, t0);
+                        osc.frequency.exponentialRampToValueAtTime(freq * 1.25, t0 + 0.09);
+
+                        gain.gain.setValueAtTime(0.001, t0);
+                        gain.gain.linearRampToValueAtTime(0.2, t0 + 0.015);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(t0);
+                        osc.stop(t0 + 0.13);
+                    });
+                } catch (e) {}
+            }
+
+            // Neuer Münz-Klang: heller Arcade-Klingelton
+            playCoin() {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    [1046.50, 1567.98].forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        const t0 = now + idx * 0.065;
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, t0);
+
+                        gain.gain.setValueAtTime(0.001, t0);
+                        gain.gain.linearRampToValueAtTime(0.18, t0 + 0.01);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(t0);
+                        osc.stop(t0 + 0.19);
+                    });
+                } catch (e) {}
+            }
+
+            // Neuer Kollisions-Klang: dumpfer Stoß
+            playBump() {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(165, now);
+                    osc.frequency.exponentialRampToValueAtTime(48, now + 0.22);
+
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.24);
+                } catch (e) {}
+            }
+
+            // Neuer Fall-Klang: abfallende Rutsch-Kurve
+            playFall() {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(75, now + 0.55);
+
+                    gain.gain.setValueAtTime(0.24, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.58);
+                } catch (e) {}
+            }
+
+            // Neuer Furz-Boost-Klang: brummender Turbo-Effekt
+            playFartBoost() {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const lfo = ctx.createOscillator();
+                    const lfoGain = ctx.createGain();
+                    const gain = ctx.createGain();
+
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(125, now);
+                    osc.frequency.linearRampToValueAtTime(78, now + 0.6);
+                    osc.frequency.linearRampToValueAtTime(62, now + 2.4);
+
+                    lfo.type = 'sine';
+                    lfo.frequency.setValueAtTime(24, now);
+                    lfoGain.gain.setValueAtTime(22, now);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.22, now + 0.05);
+                    gain.gain.setValueAtTime(0.18, now + 2.0);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 2.6);
+
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(osc.frequency);
+
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+
+                    osc.start(now);
+                    lfo.start(now);
+                    osc.stop(now + 2.65);
+                    lfo.stop(now + 2.65);
+                } catch (e) {}
+            }
+
+            // UI-Klick-Sound für Buttons & Auswahlmenüs
+            playClick(pitch = 660) {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(pitch, now);
+                    osc.frequency.exponentialRampToValueAtTime(pitch * 1.2, now + 0.055);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.14, now + 0.008);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.07);
+                } catch (e) {}
+            }
+
+            // Feiner Lenk-/Balance-Impuls
+            playSteerTick(isBalance = false) {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = isBalance ? 'triangle' : 'sine';
+                    const startFreq = isBalance ? 340 : 210;
+                    osc.frequency.setValueAtTime(startFreq, now);
+                    osc.frequency.exponentialRampToValueAtTime(startFreq * 0.82, now + 0.05);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.08, now + 0.008);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.06);
+                } catch (e) {}
+            }
+
+            // Sieges-Fanfare beim Abschließen eines Levels
+            playLevelWin() {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        const t0 = now + idx * 0.095;
+                        const dur = idx === notes.length - 1 ? 0.34 : 0.14;
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, t0);
+
+                        gain.gain.setValueAtTime(0.001, t0);
+                        gain.gain.linearRampToValueAtTime(0.22, t0 + 0.015);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(t0);
+                        osc.stop(t0 + dur + 0.02);
+                    });
+                } catch (e) {}
+            }
+
+            // Kauf-/Freischalt-Akkord für Shop & Geheimcodes
+            playUnlock() {
+                const ctx = this.ensureReady();
+                if (!ctx || !this.masterGain) return;
+                try {
+                    const now = ctx.currentTime;
+                    const chord = [587.33, 739.99, 880.00, 1174.66];
+                    chord.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        const t0 = now + idx * 0.055;
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, t0);
+
+                        gain.gain.setValueAtTime(0.001, t0);
+                        gain.gain.linearRampToValueAtTime(0.18, t0 + 0.012);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(t0);
+                        osc.stop(t0 + 0.24);
+                    });
+                } catch (e) {}
+            }
+        }
+
+        const sfx = new SoundEffects();
+
+        // Entriegelt Web Audio sofort bei der ersten Interaktion und startet die Fahrt-Sounds
+        function unlockAudioFromUserGesture() {
+            if (sfx.muted) return;
+            const ctx = sfx.init();
+            if (!ctx) return;
+
+            const startActiveSoundsIfNeeded = () => {
+                if (!sfx.muted && typeof gameState !== 'undefined' && gameState === 'PLAYING') {
+                    if (!sfx.engineOsc) sfx.startEngine();
+                    if (!sfx.musicPlaying) {
+                        sfx.startMusic(
+                            typeof leonard !== 'undefined' && leonard.fartBoostTimer > 0,
+                            typeof currentLevel !== 'undefined' ? currentLevel : 1,
+                            typeof isFreeMode !== 'undefined' ? isFreeMode : false
+                        );
+                    }
+                }
+            };
+
+            if (ctx.state === 'suspended') {
+                const res = ctx.resume();
+                if (res && typeof res.then === 'function') {
+                    res.then(startActiveSoundsIfNeeded).catch(() => {});
+                } else {
+                    startActiveSoundsIfNeeded();
+                }
+            } else {
+                startActiveSoundsIfNeeded();
+            }
+        }
+
+        document.addEventListener('pointerdown', unlockAudioFromUserGesture, { passive: true });
+        document.addEventListener('keydown', unlockAudioFromUserGesture, { passive: true });
+
+        // --- SPIEL-VARIABLEN & KONFIGURATION ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elemente
+        const hud = document.getElementById('hud');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const touchControls = document.getElementById('touchControls');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const distDisplay = document.getElementById('distDisplay');
+        const weightDisplay = document.getElementById('weightDisplay');
+        const fatLevelBadge = document.getElementById('fatLevelBadge');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const balancePointer = document.getElementById('balancePointer');
+        const balanceSweetZone = document.getElementById('balanceSweetZone');
+        const balanceControlHint = document.getElementById('balanceControlHint');
+        const balanceWarning = document.getElementById('balanceWarning');
+        const fartBoostBanner = document.getElementById('fartBoostBanner');
+        const fartBoostTimerText = document.getElementById('fartBoostTimerText');
+        const fartBoostBar = document.getElementById('fartBoostBar');
+        const muteBtn = document.getElementById('muteBtn');
+        const muteIcon = document.getElementById('muteIcon');
+        const playerNameInput = document.getElementById('playerNameInput');
+        const levelCompleteScreen = document.getElementById('levelCompleteScreen');
+        const hudLevelLabel = document.getElementById('hudLevelLabel');
+        const hudZoneIcon = document.getElementById('hudZoneIcon');
+        const goalTypeIcon = document.getElementById('goalTypeIcon');
+        const targetDistDisplay = document.getElementById('targetDistDisplay');
+        const targetUnitDisplay = document.getElementById('targetUnitDisplay');
+        const levelProgressBar = document.getElementById('levelProgressBar');
+        const levelGrid = document.getElementById('levelGrid');
+
+        // --- 40-LEVEL SYSTEM & STRECKEN-ZONEN ---
+        const TOTAL_LEVELS = 40;
+        let currentLevel = 1;
+        let unlockedLevel = 1;
+        let isFreeMode = false;
+        let freeModeElapsed = 0;
+        // --- SCHWIERIGKEITSGRADE (LEICHT / NORMAL / SCHWER) ---
+        const DIFFICULTY_CONFIGS = {
+            easy: {
+                speedMult: 0.84,
+                curveMult: 0.72,
+                sweetWidthMult: 1.32,
+                balanceHazardMult: 0.72,
+                goalMult: 0.85,
+                scoreMult: 0.85,
+                spawnIntervalMult: 1.22
+            },
+            normal: {
+                speedMult: 1.06,
+                curveMult: 1.08,
+                sweetWidthMult: 0.96,
+                balanceHazardMult: 1.08,
+                goalMult: 1.05,
+                scoreMult: 1.2,
+                spawnIntervalMult: 0.94
+            },
+            hard: {
+                speedMult: 1.44,
+                curveMult: 1.65,
+                sweetWidthMult: 0.62,
+                balanceHazardMult: 1.75,
+                goalMult: 1.42,
+                scoreMult: 1.85,
+                spawnIntervalMult: 0.62
+            }
+        };
+
+        let currentDifficulty = 'normal';
+        // --- SHOP-ARTIKEL (AUTOS & BOB-SKINS) + GUTHABEN ---
+        const SHOP_CARS = [
+            {
+                id: 'rosso',
+                name: 'Rosso Corsa GT',
+                price: 0,
+                bodyTop: '#ff1e1e',
+                bodyMid: '#dc2626',
+                bodyBot: '#991b1b',
+                accent: '#fca5a5',
+                badge: 'Klassiker',
+                style: 'classic_gt'
+            },
+            {
+                id: 'cyber',
+                name: 'Midnight Cyber V12',
+                price: 4500,
+                bodyTop: '#38bdf8',
+                bodyMid: '#2563eb',
+                bodyBot: '#1e1b4b',
+                accent: '#67e8f9',
+                badge: 'Turbo-Blau',
+                style: 'cyber_v12'
+            },
+            {
+                id: 'gold',
+                name: 'Golden Emperor',
+                price: 11000,
+                bodyTop: '#fef08a',
+                bodyMid: '#eab308',
+                bodyBot: '#a16207',
+                accent: '#ffffff',
+                badge: 'Luxus',
+                style: 'golden_emperor'
+            },
+            {
+                id: 'toxic',
+                name: 'Toxic Neon Racer',
+                price: 19500,
+                bodyTop: '#a3e635',
+                bodyMid: '#16a34a',
+                bodyBot: '#14532d',
+                accent: '#ecfccb',
+                badge: 'Neon',
+                style: 'toxic_racer'
+            },
+            {
+                id: 'lava',
+                name: 'Lava-Inferno GT',
+                price: 29000,
+                bodyTop: '#fde047',
+                bodyMid: '#ea580c',
+                bodyBot: '#7c2d12',
+                accent: '#fed7aa',
+                badge: 'Vulkan',
+                style: 'lava_inferno'
+            },
+            {
+                id: 'frost',
+                name: 'Arctic Frost Spyder',
+                price: 42000,
+                bodyTop: '#e0f2fe',
+                bodyMid: '#0284c7',
+                bodyBot: '#0c4a6e',
+                accent: '#f0f9ff',
+                badge: 'Eisblau',
+                style: 'frost_spyder'
+            },
+            {
+                id: 'royal',
+                name: 'Royal Violet V12',
+                price: 58000,
+                bodyTop: '#e879f9',
+                bodyMid: '#9333ea',
+                bodyBot: '#3b0764',
+                accent: '#f5d0fe',
+                badge: 'Königlich',
+                style: 'royal_v12'
+            },
+            {
+                id: 'sunset',
+                name: 'Sunset Flamingo',
+                price: 78000,
+                bodyTop: '#fda4af',
+                bodyMid: '#e11d48',
+                bodyBot: '#881337',
+                accent: '#ffe4e6',
+                badge: 'Sunset',
+                style: 'sunset_flamingo'
+            },
+            {
+                id: 'ami2024',
+                name: 'Citroën Ami (2024)',
+                price: 0,
+                bodyTop: '#9ca3af',
+                bodyMid: '#6b7280',
+                bodyBot: '#374151',
+                accent: '#e5e7eb',
+                badge: 'Geheim',
+                secret: true,
+                style: 'ami2024'
+            }
+        ];
+
+        const SHOP_SKINS = [
+            {
+                id: 'classic',
+                name: 'Klassik-Koloss',
+                price: 0,
+                shirtTop: '#fde047',
+                shirtMid: '#eab308',
+                shirtBot: '#a16207',
+                skin: '#fed7aa',
+                hair: '#451a03',
+                pants: '#1d4ed8',
+                accessory: 'none'
+            },
+            {
+                id: 'king',
+                name: 'Burger-König',
+                price: 4000,
+                shirtTop: '#f87171',
+                shirtMid: '#dc2626',
+                shirtBot: '#7f1d1d',
+                skin: '#fed7aa',
+                hair: '#78350f',
+                pants: '#312e81',
+                accessory: 'crown'
+            },
+            {
+                id: 'disco',
+                name: 'Disco-Funk Star',
+                price: 9500,
+                shirtTop: '#f472b6',
+                shirtMid: '#c026d3',
+                shirtBot: '#581c87',
+                skin: '#fde68a',
+                hair: '#facc15',
+                pants: '#0f172a',
+                accessory: 'glasses'
+            },
+            {
+                id: 'dino',
+                name: 'Riesen-Dino',
+                price: 17500,
+                shirtTop: '#4ade80',
+                shirtMid: '#16a34a',
+                shirtBot: '#14532d',
+                skin: '#86efac',
+                hair: '#15803d',
+                pants: '#166534',
+                accessory: 'spikes'
+            },
+            {
+                id: 'astronaut',
+                name: 'Weltraum-Koloss',
+                price: 26500,
+                shirtTop: '#f8fafc',
+                shirtMid: '#e2e8f0',
+                shirtBot: '#94a3b8',
+                skin: '#fed7aa',
+                hair: '#451a03',
+                pants: '#cbd5e1',
+                accessory: 'helmet'
+            },
+            {
+                id: 'pirate',
+                name: 'Käpt’n Koloss',
+                price: 38000,
+                shirtTop: '#fca5a5',
+                shirtMid: '#b91c1c',
+                shirtBot: '#450a0a',
+                skin: '#fed7aa',
+                hair: '#292524',
+                pants: '#1e293b',
+                accessory: 'pirateHat'
+            },
+            {
+                id: 'samurai',
+                name: 'Schatten-Samurai',
+                price: 52000,
+                shirtTop: '#475569',
+                shirtMid: '#1e293b',
+                shirtBot: '#090d16',
+                skin: '#fed7aa',
+                hair: '#090d16',
+                pants: '#111827',
+                accessory: 'kabuto'
+            },
+            {
+                id: 'hero',
+                name: 'Super-Koloss',
+                price: 70000,
+                shirtTop: '#60a5fa',
+                shirtMid: '#2563eb',
+                shirtBot: '#1e3a8a',
+                skin: '#fed7aa',
+                hair: '#facc15',
+                pants: '#dc2626',
+                accessory: 'cape'
+            }
+        ];
+
+        let walletPoints = 0;
+        let ownedCars = ['rosso'];
+        let ownedSkins = ['classic'];
+        let selectedCarId = 'rosso';
+        let selectedSkinId = 'classic';
+        let activeShopTab = 'cars';
+
+        // --- ZUVERLÄSSIGER LOCAL SAVE (localStorage + window.name Backup) ---
+        const LOCAL_SAVE_KEY = 'autoRiderLocalSaveV1';
+        let highScore = 0;
+        let currentLang = 'de';
+        let playerName = 'Bob';
+
+        function readRawSaveBlob() {
+            try {
+                const lsVal = window.localStorage && window.localStorage.getItem(LOCAL_SAVE_KEY);
+                if (lsVal) return lsVal;
+            } catch (e) {}
+            try {
+                if (typeof window.name === 'string' && window.name.startsWith('AUTOSAVE:')) {
+                    return window.name.slice('AUTOSAVE:'.length);
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        function writeRawSaveBlob(jsonStr) {
+            let savedOk = false;
+            try {
+                if (window.localStorage) {
+                    window.localStorage.setItem(LOCAL_SAVE_KEY, jsonStr);
+                    savedOk = true;
+                }
+            } catch (e) {}
+            try {
+                window.name = 'AUTOSAVE:' + jsonStr;
+                savedOk = true;
+            } catch (e) {}
+            return savedOk;
+        }
+
+        function updateLocalSaveBadge(labelText) {
+            const el = document.getElementById('localSaveStatus');
+            if (!el) return;
+            el.textContent = labelText || '💾 Local Save aktiv';
+        }
+
+        function saveAllLocalData(reasonTag = 'gespeichert') {
+            const payload = {
+                version: 1,
+                updatedAt: Date.now(),
+                highScore: Math.max(0, Math.floor(highScore || 0)),
+                unlockedLevel: Math.max(1, Math.min(TOTAL_LEVELS, parseInt(unlockedLevel, 10) || 1)),
+                currentLevel: Math.max(1, Math.min(TOTAL_LEVELS, parseInt(currentLevel, 10) || 1)),
+                difficulty: currentDifficulty,
+                lang: currentLang,
+                playerName: playerName || 'Bob',
+                walletPoints: Math.max(0, Math.floor(walletPoints || 0)),
+                ownedCars: Array.from(new Set(Array.isArray(ownedCars) && ownedCars.length ? ownedCars : ['rosso'])),
+                ownedSkins: Array.from(new Set(Array.isArray(ownedSkins) && ownedSkins.length ? ownedSkins : ['classic'])),
+                selectedCarId: selectedCarId || 'rosso',
+                selectedSkinId: selectedSkinId || 'classic'
+            };
+
+            const jsonStr = JSON.stringify(payload);
+            const ok = writeRawSaveBlob(jsonStr);
+
+            // Einzelne Legacy-Keys ebenfalls synchron halten
+            try {
+                window.localStorage.setItem('autoRiderUnlockedLevel', String(payload.unlockedLevel));
+                window.localStorage.setItem('autoRiderDifficulty', String(payload.difficulty));
+                window.localStorage.setItem('autoRiderPlayerName', String(payload.playerName));
+                window.localStorage.setItem('autoRiderHighScore', String(payload.highScore));
+                window.localStorage.setItem('ferrariRiderHighScore', String(payload.highScore));
+                window.localStorage.setItem('ferrariRiderLang', String(payload.lang));
+                window.localStorage.setItem('autoRiderWallet', String(payload.walletPoints));
+                window.localStorage.setItem('autoRiderOwnedCars', JSON.stringify(payload.ownedCars));
+                window.localStorage.setItem('autoRiderOwnedSkins', JSON.stringify(payload.ownedSkins));
+                window.localStorage.setItem('autoRiderSelectedCar', String(payload.selectedCarId));
+                window.localStorage.setItem('autoRiderSelectedSkin', String(payload.selectedSkinId));
+            } catch (e) {}
+
+            updateLocalSaveBadge(ok ? `💾 Local Save (${reasonTag})` : '⚠️ Speicher-Hinweis');
+        }
+
+        function loadAllLocalData() {
+            let parsed = null;
+            const raw = readRawSaveBlob();
+            if (raw) {
+                try {
+                    parsed = JSON.parse(raw);
+                } catch (e) {}
+            }
+
+            // Fallback auf einzelne Keys, falls kein Gesamt-Blob existiert
+            const getLegacy = (k) => {
+                try { return window.localStorage ? window.localStorage.getItem(k) : null; } catch (e) { return null; }
+            };
+
+            const loadedHigh = parsed && typeof parsed.highScore === 'number'
+                ? parsed.highScore
+                : (parseInt(getLegacy('autoRiderHighScore') || getLegacy('ferrariRiderHighScore') || '0', 10) || 0);
+            highScore = Math.max(0, loadedHigh);
+
+            const loadedUnlocked = parsed && typeof parsed.unlockedLevel === 'number'
+                ? parsed.unlockedLevel
+                : (parseInt(getLegacy('autoRiderUnlockedLevel') || '1', 10) || 1);
+            unlockedLevel = Math.max(1, Math.min(TOTAL_LEVELS, loadedUnlocked));
+
+            const loadedCurrent = parsed && typeof parsed.currentLevel === 'number'
+                ? parsed.currentLevel
+                : unlockedLevel;
+            currentLevel = Math.max(1, Math.min(unlockedLevel, loadedCurrent));
+
+            const loadedDiff = (parsed && parsed.difficulty) || getLegacy('autoRiderDifficulty') || getLegacy('ferrariRiderDifficulty');
+            if (loadedDiff && DIFFICULTY_CONFIGS[loadedDiff]) {
+                currentDifficulty = loadedDiff;
+            }
+
+            const loadedLang = (parsed && parsed.lang) || getLegacy('ferrariRiderLang');
+            if (loadedLang && TRANSLATIONS[loadedLang]) {
+                currentLang = loadedLang;
+            }
+
+            const loadedName = (parsed && typeof parsed.playerName === 'string' && parsed.playerName.trim())
+                ? parsed.playerName.trim().slice(0, 16)
+                : ((getLegacy('autoRiderPlayerName') || '').trim().slice(0, 16) || 'Bob');
+            playerName = loadedName;
+
+            walletPoints = Math.max(0, (parsed && typeof parsed.walletPoints === 'number')
+                ? parsed.walletPoints
+                : (parseInt(getLegacy('autoRiderWallet') || '0', 10) || 0));
+
+            const rawCars = (parsed && Array.isArray(parsed.ownedCars))
+                ? parsed.ownedCars
+                : (() => { try { return JSON.parse(getLegacy('autoRiderOwnedCars') || '["rosso"]'); } catch (e) { return ['rosso']; } })();
+            ownedCars = Array.isArray(rawCars) && rawCars.length > 0 ? Array.from(new Set(rawCars)) : ['rosso'];
+
+            const rawSkins = (parsed && Array.isArray(parsed.ownedSkins))
+                ? parsed.ownedSkins
+                : (() => { try { return JSON.parse(getLegacy('autoRiderOwnedSkins') || '["classic"]'); } catch (e) { return ['classic']; } })();
+            ownedSkins = Array.isArray(rawSkins) && rawSkins.length > 0 ? Array.from(new Set(rawSkins)) : ['classic'];
+
+            const savedCar = (parsed && parsed.selectedCarId) || getLegacy('autoRiderSelectedCar');
+            if (savedCar && SHOP_CARS.some(c => c.id === savedCar)) selectedCarId = savedCar;
+
+            const savedSkin = (parsed && parsed.selectedSkinId) || getLegacy('autoRiderSelectedSkin');
+            if (savedSkin && SHOP_SKINS.some(s => s.id === savedSkin)) selectedSkinId = savedSkin;
+        }
+
+        loadAllLocalData();
+
+        // Automatisches Speichern beim Verlassen / Minimieren der Seite
+        window.addEventListener('beforeunload', () => {
+            saveAllLocalData('gesichert');
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                saveAllLocalData('gesichert');
+            }
+        });
+
+        function saveShopState() {
+            saveAllLocalData('Shop');
+        }
+
+        function updateWalletDisplays() {
+            const val = Math.floor(walletPoints);
+            const wEl = document.getElementById('walletDisplay');
+            const swEl = document.getElementById('shopWalletDisplay');
+            if (wEl) wEl.textContent = val;
+            if (swEl) swEl.textContent = val;
+        }
+
+        function addWalletPoints(amount) {
+            if (!amount || amount <= 0) return;
+            walletPoints += amount;
+            saveShopState();
+            updateWalletDisplays();
+        }
+
+        function getActiveCar() {
+            return SHOP_CARS.find(c => c.id === selectedCarId) || SHOP_CARS[0];
+        }
+
+        function getActiveSkin() {
+            return SHOP_SKINS.find(s => s.id === selectedSkinId) || SHOP_SKINS[0];
+        }
+
+        function renderShopModal() {
+            const container = document.getElementById('shopItemsContainer');
+            if (!container) return;
+            updateWalletDisplays();
+
+            const tabCarsBtn = document.getElementById('shopTabCars');
+            const tabSkinsBtn = document.getElementById('shopTabSkins');
+            if (tabCarsBtn && tabSkinsBtn) {
+                tabCarsBtn.className = `py-2 px-3 rounded-xl font-arcade text-xs sm:text-sm font-bold cursor-pointer transition ${
+                    activeShopTab === 'cars' ? 'bg-red-600 text-white shadow' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'
+                }`;
+                tabSkinsBtn.className = `py-2 px-3 rounded-xl font-arcade text-xs sm:text-sm font-bold cursor-pointer transition ${
+                    activeShopTab === 'skins' ? 'bg-pink-600 text-white shadow' : 'bg-gray-800 hover:bg-gray-700 text-gray-200'
+                }`;
+            }
+
+            container.innerHTML = '';
+            const items = activeShopTab === 'cars'
+                ? SHOP_CARS.filter(c => !c.secret || ownedCars.includes(c.id))
+                : SHOP_SKINS;
+            const ownedList = activeShopTab === 'cars' ? ownedCars : ownedSkins;
+            const equippedId = activeShopTab === 'cars' ? selectedCarId : selectedSkinId;
+
+            items.forEach((item) => {
+                const isOwned = ownedList.includes(item.id);
+                const isEquipped = equippedId === item.id;
+                const canAfford = walletPoints >= item.price;
+
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-2xl border flex items-center justify-between gap-3 ${
+                    isEquipped ? 'bg-emerald-950/50 border-emerald-400' : 'bg-gray-950/80 border-white/15'
+                }`;
+
+                const swatchColor = activeShopTab === 'cars' ? item.bodyMid : item.shirtMid;
+                const displayName = activeShopTab === 'skins'
+                    ? item.name.replace('Koloss', playerName)
+                    : item.name;
+                const tShop = TRANSLATIONS[currentLang] || TRANSLATIONS.de;
+                const ptsLabel = tShop.ptsUnit || 'Pkt';
+                const statusText = isOwned
+                    ? (tShop.shopUnlocked || 'Freigeschaltet')
+                    : `${tShop.shopPrice || 'Preis'}: ${item.price} ${ptsLabel}`;
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-11 rounded-xl shrink-0 border-2 border-white/25 flex items-center justify-center text-xl shadow" style="background: ${swatchColor}">
+                            ${activeShopTab === 'cars' ? '🏎️' : '🍔'}
+                        </div>
+                        <div class="min-w-0">
+                            <div class="font-bold text-sm text-white truncate">${escapeHTML(displayName)}</div>
+                            <div class="text-[11px] text-gray-400">${escapeHTML(statusText)}</div>
+                        </div>
+                    </div>
+                `;
+
+                const actionBtn = document.createElement('button');
+                actionBtn.type = 'button';
+                if (isEquipped) {
+                    actionBtn.textContent = tShop.shopEquipped || 'AKTIV ✓';
+                    actionBtn.disabled = true;
+                    actionBtn.className = 'px-3 py-1.5 rounded-xl font-arcade text-xs font-bold bg-emerald-500 text-gray-950 shrink-0';
+                } else if (isOwned) {
+                    actionBtn.textContent = tShop.shopEquip || 'AUSRÜSTEN';
+                    actionBtn.className = 'px-3 py-1.5 rounded-xl font-arcade text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white cursor-pointer shrink-0';
+                    actionBtn.addEventListener('click', () => {
+                        if (activeShopTab === 'cars') selectedCarId = item.id;
+                        else selectedSkinId = item.id;
+                        sfx.playClick(740);
+                        saveShopState();
+                        renderShopModal();
+                        redrawPreviewCanvas();
+                    });
+                } else {
+                    actionBtn.textContent = `${tShop.shopBuy || 'KAUFEN'} (${item.price})`;
+                    actionBtn.disabled = !canAfford;
+                    actionBtn.className = `px-3 py-1.5 rounded-xl font-arcade text-xs font-bold shrink-0 ${
+                        canAfford
+                            ? 'bg-amber-400 hover:bg-amber-300 text-gray-950 cursor-pointer'
+                            : 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                    }`;
+                    actionBtn.addEventListener('click', () => {
+                        if (walletPoints < item.price) return;
+                        walletPoints -= item.price;
+                        if (activeShopTab === 'cars') {
+                            if (!ownedCars.includes(item.id)) ownedCars.push(item.id);
+                            selectedCarId = item.id;
+                        } else {
+                            if (!ownedSkins.includes(item.id)) ownedSkins.push(item.id);
+                            selectedSkinId = item.id;
+                        }
+                        sfx.playUnlock();
+                        saveShopState();
+                        renderShopModal();
+                        redrawPreviewCanvas();
+                        const fb = document.getElementById('shopFeedback');
+                        if (fb) {
+                            const boughtTpl = tShop.shopBought || ((n) => `🎉 ${n} gekauft & ausgerüstet!`);
+                            fb.textContent = typeof boughtTpl === 'function' ? boughtTpl(displayName) : `🎉 ${displayName}`;
+                            fb.classList.remove('hidden');
+                        }
+                    });
+                }
+
+                card.appendChild(actionBtn);
+                container.appendChild(card);
+            });
+        }
+
+        function redrawPreviewCanvas() {
+            resizeCanvas();
+            initScenery();
+            drawBackground();
+            drawRoad();
+            drawSceneryAndEntities();
+            drawCarAndLeonard();
+        }
+
+        document.getElementById('openShopBtn')?.addEventListener('click', () => {
+            sfx.playClick(680);
+            const fb = document.getElementById('shopFeedback');
+            if (fb) fb.classList.add('hidden');
+            document.getElementById('shopModal')?.classList.remove('hidden');
+            renderShopModal();
+        });
+
+        document.getElementById('closeShopBtn')?.addEventListener('click', () => {
+            sfx.playClick(520);
+            document.getElementById('shopModal')?.classList.add('hidden');
+        });
+
+        document.getElementById('shopTabCars')?.addEventListener('click', () => {
+            sfx.playClick(620);
+            activeShopTab = 'cars';
+            renderShopModal();
+        });
+
+        document.getElementById('shopTabSkins')?.addEventListener('click', () => {
+            sfx.playClick(700);
+            activeShopTab = 'skins';
+            renderShopModal();
+        });
+
+        function getDiffSettings() {
+            return DIFFICULTY_CONFIGS[currentDifficulty] || DIFFICULTY_CONFIGS.normal;
+        }
+
+        function getLevelConfig(lvl) {
+            const diff = getDiffSettings();
+
+            // Free Mode: Kontinuierlich steigende Schwierigkeit über die Zeit (freeModeElapsed in Sekunden)
+            if (isFreeMode) {
+                const intensity = freeModeElapsed / 18; // Steigt alle 18 Sekunden spürbar an
+                let zone = 'coast';
+                let zoneIcon = '🌴';
+                const zoneCycle = Math.floor(freeModeElapsed / 35) % 4;
+                if (zoneCycle === 3) {
+                    zone = 'night';
+                    zoneIcon = '🌃';
+                } else if (zoneCycle === 2) {
+                    zone = 'volcano';
+                    zoneIcon = '🌋';
+                } else if (zoneCycle === 1) {
+                    zone = 'desert';
+                    zoneIcon = '🏜️';
+                }
+
+                const startWeight = 185;
+                return {
+                    level: 0,
+                    zone,
+                    zoneIcon,
+                    isTutorial: false,
+                    goalType: 'free',
+                    targetDist: Infinity,
+                    targetWeight: Infinity,
+                    baseSpeed: Math.min(820, (370 + intensity * 24) * diff.speedMult),
+                    maxSpeed: Math.min(1150, (640 + intensity * 30) * diff.speedMult),
+                    startWeight,
+                    maxCurve: Math.min(1.45, (0.30 + intensity * 0.065) * diff.curveMult),
+                    spawnInterval: Math.max(0.18, (1.05 - intensity * 0.045) * diff.spawnIntervalMult),
+                    freeIntensity: intensity
+                };
+            }
+
+            const clamped = Math.max(1, Math.min(TOTAL_LEVELS, lvl));
+            let zone = 'coast';
+            let zoneIcon = '🌴';
+            if (clamped > 30) {
+                zone = 'night';
+                zoneIcon = '🌃';
+            } else if (clamped > 20) {
+                zone = 'volcano';
+                zoneIcon = '🌋';
+            } else if (clamped > 10) {
+                zone = 'desert';
+                zoneIcon = '🏜️';
+            }
+
+            const startWeight = 185 + Math.floor((clamped - 1) * 2.2);
+            // Jedes 3. Level (3, 6, 9, 12, ...) hat ein Ziel-Gewicht statt einer Ziel-Distanz!
+            const isWeightGoal = clamped % 3 === 0;
+            // Level 1 bleibt das kurze Tutorial; ab Level 2 werden Zielgewicht und Ziel-Distanz deutlich verlängert
+            const weightGainNeeded = clamped === 1
+                ? 45
+                : Math.max(85, Math.round((130 + Math.floor(clamped / 3) * 38) * diff.goalMult));
+            const targetWeight = startWeight + weightGainNeeded;
+            const targetDist = clamped === 1
+                ? 600
+                : Math.max(1400, Math.round((1650 + (clamped - 2) * 340) * diff.goalMult / 10) * 10);
+
+            return {
+                level: clamped,
+                zone,
+                zoneIcon,
+                isTutorial: clamped === 1,
+                goalType: isWeightGoal ? 'weight' : 'distance',
+                targetDist,
+                targetWeight,
+                baseSpeed: clamped === 1 ? 225 : (360 + (clamped - 1) * 7.5) * diff.speedMult,
+                maxSpeed: clamped === 1 ? 340 : (620 + (clamped - 1) * 8.5) * diff.speedMult,
+                startWeight,
+                maxCurve: clamped === 1 ? 0.0 : Math.min(1.15, (0.28 + (clamped - 1) * 0.017) * diff.curveMult),
+                spawnInterval: clamped === 1 ? 1.15 : Math.max(0.28, (1.15 - (clamped - 1) * 0.019) * diff.spawnIntervalMult)
+            };
+        }
+
+        // --- MEHRSPRACHIGKEIT (DE, EN, ES, FR, IT, RU, JA, ZH) ---
+        const TRANSLATIONS = {
+            de: {
+                pageTitle: (g) => `${g} Auto-Fahrt - 40 Levels Arcade`,
+                badge: '40-Level Physik-Racer',
+                titleHTML: (g) => `${g.toUpperCase()}<br>AUTO-FAHRT`,
+                descHTML: (n) => `Rase mit dem roten Auto durch 40 Levels! Der extrem dicke <strong class="text-yellow-300">${n}</strong> sitzt auf dem Dach. Starte mit dem spielbaren <strong>Tutorial in Level 1</strong> und meistere alle Etappen!`,
+                nameLabel: '✏️ Dein Name:',
+                levelSelectHeader: '🏁 Level wählen (1–40):',
+                difficultyLabel: '⚙️ Schwierigkeit:',
+                diffEasy: '🟢 LEICHT',
+                diffNormal: '🟡 NORMAL',
+                diffHard: '🔴 SCHWER',
+                toggleLevelGrid: '🗺️ Alle 40 Levels anzeigen / auswählen',
+                startLevelBtn: (lvl) => lvl === 1 ? `TUTORIAL (LEVEL 1) STARTEN! 🏎️` : `LEVEL ${lvl} STARTEN! 🏎️`,
+                levelHud: (lvl) => lvl === 1 ? `LEVEL 1 • TUTORIAL` : `LEVEL ${lvl} / 40`,
+                levelCompleteTitle: (lvl) => lvl === 1 ? `TUTORIAL (LEVEL 1) GESCHAFFT!` : `LEVEL ${lvl} GESCHAFFT!`,
+                allLevelsTitle: '🏆 ALLE 40 LEVELS BEZWUNGEN!',
+                levelCompleteSub: (n) => `Starke Leistung! ${n} hat sich auf dem Auto gehalten!`,
+                allLevelsSub: (n) => `Unglaublich! ${n} ist der unangefochtene Auto-Dach-Champion!`,
+                lcScore: 'Aktuelle Punkte:',
+                lcWeight: 'Endgewicht:',
+                lcNext: 'Nächstes Ziel:',
+                nextLevelBtn: 'NÄCHSTES LEVEL ▶',
+                playAgainAllBtn: 'NOCHMAL AB LEVEL 1 🔄',
+                menuBtn: 'MENÜ 🗺️',
+                cardCtrlTitle: '🎮 Steuerung',
+                cardCtrlDesc: 'Auto-Tempo! Lenken: A/D oder ◀/▶. Balance: Q/E oder ⚖️-Buttons.',
+                cardSnackTitle: '🍔 Snacks & Masse',
+                cardSnackDescHTML: (n) => `Burger, Pizza, Hotdog, Donut & Taco bringen Punkte, machen <span class="text-yellow-300 font-semibold">${n}</span> aber schwerer – Salat macht ihn leichter!`,
+                cardBeanTitle: '🥫 Bohnen-Turbo',
+                cardBeanDesc: 'Bohnen zünden 3s Furz-Boost mit Mega-Speed & Druckabbau!',
+                tutBtn: 'Tutorial (Level 1)',
+                liveTutBadge: (s, tot) => `📖 TUTORIAL • AUFGABE ${s} / ${tot}`,
+                liveTutSkip: 'Überspringen ⏭',
+                liveTutDonePop: '✅ SUPER! JETZT AB INS ZIEL!',
+                liveTutCounterLeft: '◀ GRÜNE ZONE IST LINKS! DRÜCKE Q / ◀⚖️!',
+                liveTutCounterRight: 'GRÜNE ZONE IST RECHTS! DRÜCKE E / ⚖️▶! ▶',
+                liveTutCenterOk: '⚖️ SUPER! HALTE DEN BURGER IN DER GRÜNEN ZONE!',
+                liveTutSafePop: (n) => `🛡️ SICHER! ${n} BLEIBT IM TUTORIAL OBEN!`,
+                balanceHint: 'Halte 🍔 in der grünen Zone! (Q / E oder ⚖️-Buttons)',
+                liveTutSteps: (n) => [
+                    {
+                        icon: '◀▶',
+                        title: 'Schritt 1: Ganz ruhig links & rechts lenken!',
+                        desc: `Drücke mal ◀ und ▶ (oder A / D). Hier gibt es noch keine Hindernisse und ${n} bleibt sicher oben!`
+                    },
+                    {
+                        icon: '⚖️',
+                        title: `Schritt 2: Sweet-Spot Balance halten!`,
+                        desc: `Steuere den Burger 🍔 mit Q / E (oder den ⚖️-Buttons) in die wandernde grüne Zone!`
+                    },
+                    {
+                        icon: '🪙',
+                        title: 'Schritt 3: Sammle 2 goldene Münzen ein!',
+                        desc: `Lenke auf die glänzenden Goldmünzen in der Mitte – sie machen ${n} nicht schwerer.`
+                    },
+                    {
+                        icon: '🍔',
+                        title: 'Schritt 4: Iss 1 leckeren Burger!',
+                        desc: `Fahre über den Burger vor dir! Siehst du oben, wie ${n} +12 kg schwerer wird?`
+                    },
+                    {
+                        icon: '🥫',
+                        title: 'Schritt 5: Schnapp dir die grüne Bohnendose!',
+                        desc: `Sammle die grüne Bohnendose für einen lustigen 3-Sekunden-Furz-Turbo!`
+                    },
+                    {
+                        icon: '🏁',
+                        title: 'Schritt 6: Fahre sicher bis zur Ziellinie!',
+                        desc: `Toll gemacht! Weiche noch den einzelnen Kegeln aus und bringe ${n} ins Ziel!`
+                    }
+                ],
+                startBtn: 'MOTOR STARTEN! 🏎️',
+                hudScore: 'Punkte',
+                hudDist: 'Distanz',
+                hudWeight: (g) => `${g} Gewicht`,
+                hudRecord: 'Rekord',
+                tiltLeft: '◀ LINKS KIPPEN',
+                tiltRight: 'RECHTS KIPPEN ▶',
+                balanceOk: 'Balance halten!',
+                balanceWarn: '⚠️ ACHTUNG! GEGENLENKEN!',
+                fartBoost: '💨 FURZ-BOOST!',
+                weightTier1: 'Ultra-Schwergewicht',
+                weightTier2: (n) => `Giganto-${n}`,
+                weightTier3: 'MAXIMALER KOLOSS!',
+                gameOverTitle: (n) => `${n.toUpperCase()} IST GEFALLEN!`,
+                fallReason: (n, side) => `${n} ist durch die Fliehkraft ${side === 'left' ? 'nach links' : 'nach rechts'} vom Dach gerutscht!`,
+                finalScore: 'Endpunktzahl:',
+                finalDist: 'Distanz:',
+                finalWeight: (g) => `${g} Endgewicht:`,
+                finalRecord: 'Bester Rekord:',
+                newRecord: '🏆 NEUER HIGHSCORE!',
+                restartBtn: 'NOCHMAL FAHREN 🔄',
+                btnBrake: 'Bremse',
+                btnGas: 'Gas',
+                floatLighter: (kg) => `-${kg} kg ERLEICHTERT!`,
+                floatFart: '💨 FURZ-BOOST! +300',
+                floatCone: '💥 RUMMS!',
+                floatOil: '🛢️ RUTSCHIG!',
+                walletLabel: '💰 Shop-Guthaben',
+                openShopBtn: '🛒 SHOP',
+                freeModeBtn: '♾️ FREE MODE (ENDLOS)',
+                codePlaceholder: 'Code...',
+                codeOkBtn: 'OK',
+                codeInvalid: '❌ Ungültiger Code',
+                codeUnlockedAll: '🔓 Alle 40 Levels & +999.999 Pkt freigeschaltet!',
+                ptsUnit: 'Pkt',
+                shopTitle: '🛒 AUTOS & SKINS SHOP',
+                shopSubtitle: 'Schalte neue Sportwagen und Outfits für deinen Fahrer frei!',
+                shopBalanceLabel: 'Guthaben',
+                shopTabCars: '🏎️ AUTOS',
+                shopTabSkins: (n) => `🍔 ${n.toUpperCase()}-SKINS`,
+                shopCloseBtn: 'SCHLIESSEN ✖',
+                shopUnlocked: 'Freigeschaltet',
+                shopPrice: 'Preis',
+                shopEquipped: 'AKTIV ✓',
+                shopEquip: 'AUSRÜSTEN',
+                shopBuy: 'KAUFEN',
+                shopBought: (n) => `🎉 ${n} gekauft & ausgerüstet!`
+            },
+            en: {
+                pageTitle: (g) => `${g} Car Ride - 40 Levels Arcade`,
+                badge: '40-Level Physics Racer',
+                titleHTML: (g) => `${g.toUpperCase()}<br>CAR RIDE`,
+                descHTML: (n) => `Speed through 40 levels in a red car! Extremely fat <strong class="text-yellow-300">${n}</strong> is sitting on the roof. Start with the playable <strong>Tutorial in Level 1</strong> and conquer all stages!`,
+                nameLabel: '✏️ Your Name:',
+                levelSelectHeader: '🏁 Select Level (1–40):',
+                difficultyLabel: '⚙️ Difficulty:',
+                diffEasy: '🟢 EASY',
+                diffNormal: '🟡 NORMAL',
+                diffHard: '🔴 HARD',
+                toggleLevelGrid: '🗺️ Show / Select All 40 Levels',
+                startLevelBtn: (lvl) => lvl === 1 ? `START TUTORIAL (LEVEL 1)! 🏎️` : `START LEVEL ${lvl}! 🏎️`,
+                levelHud: (lvl) => lvl === 1 ? `LEVEL 1 • TUTORIAL` : `LEVEL ${lvl} / 40`,
+                levelCompleteTitle: (lvl) => lvl === 1 ? `TUTORIAL (LEVEL 1) CLEARED!` : `LEVEL ${lvl} CLEARED!`,
+                allLevelsTitle: '🏆 ALL 40 LEVELS BEATEN!',
+                levelCompleteSub: (n) => `Awesome balance! ${n} stayed on the car roof!`,
+                allLevelsSub: (n) => `Unbelievable! ${n} is the ultimate Car Roof Champion!`,
+                lcScore: 'Current Score:',
+                lcWeight: 'Final Weight:',
+                lcNext: 'Next Target:',
+                nextLevelBtn: 'NEXT LEVEL ▶',
+                playAgainAllBtn: 'REPLAY FROM LEVEL 1 🔄',
+                menuBtn: 'MENU 🗺️',
+                cardCtrlTitle: '🎮 Controls',
+                cardCtrlDesc: 'Auto speed! Steer: A/D or ◀/▶. Balance: Q/E or ⚖️ buttons.',
+                cardSnackTitle: '🍔 Snacks & Mass',
+                cardSnackDescHTML: (n) => `Burgers, pizza, hot dogs, donuts & tacos give points and make <span class="text-yellow-300 font-semibold">${n}</span> heavier – salad makes him lighter!`,
+                cardBeanTitle: '🥫 Bean Turbo',
+                cardBeanDesc: 'Beans trigger a 3s Fart Boost with mega speed & weight relief!',
+                tutBtn: 'Tutorial (Level 1)',
+                liveTutBadge: (s, tot) => `📖 TUTORIAL • TASK ${s} / ${tot}`,
+                liveTutSkip: 'Skip ⏭',
+                liveTutDonePop: '✅ AWESOME! NOW DASH TO THE FINISH!',
+                liveTutCounterLeft: '◀ GREEN ZONE IS LEFT! PRESS Q / ◀⚖️!',
+                liveTutCounterRight: 'GREEN ZONE IS RIGHT! PRESS E / ⚖️▶! ▶',
+                liveTutCenterOk: '⚖️ GREAT! KEEP THE BURGER IN THE GREEN ZONE!',
+                liveTutSafePop: (n) => `🛡️ SAFE! ${n} STAYS ON TOP IN TUTORIAL!`,
+                balanceHint: 'Keep 🍔 inside the green zone! (Q / E or ⚖️ buttons)',
+                liveTutSteps: (n) => [
+                    {
+                        icon: '◀▶',
+                        title: 'Step 1: Gently steer left & right!',
+                        desc: `Try pressing ◀ and ▶ (or A / D). There are no obstacles yet and ${n} stays safely on top!`
+                    },
+                    {
+                        icon: '⚖️',
+                        title: 'Step 2: Keep the Sweet-Spot Balance!',
+                        desc: `Use Q / E (or the ⚖️ buttons) to keep the burger 🍔 inside the moving green zone!`
+                    },
+                    {
+                        icon: '🪙',
+                        title: 'Step 3: Collect 2 golden coins!',
+                        desc: `Steer into the shiny gold coins ahead – they give points without extra weight.`
+                    },
+                    {
+                        icon: '🍔',
+                        title: 'Step 4: Eat 1 yummy burger!',
+                        desc: `Drive into the burger ahead! Watch ${n} gain +12 kg at the top.`
+                    },
+                    {
+                        icon: '🥫',
+                        title: 'Step 5: Grab the g
